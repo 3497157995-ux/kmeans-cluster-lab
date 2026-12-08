@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>簇点 Cluster Lab · K-means 聚类实验</title>
+  <meta name="description" content="从零实现 K-means：k-means++、肘部法则、轮廓系数、ARI、初始化对照，应用于校园共享单车投放点规划。纯前端、零依赖。">
+  <meta name="theme-color" content="#e76f51">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#workbench" data-view="workbench" aria-label="回到聚类工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <circle cx="9" cy="10" r="4" fill="currentColor" opacity=".95"/>
+          <circle cx="23" cy="8.5" r="3.4" fill="currentColor" opacity=".7"/>
+          <circle cx="17" cy="23" r="4.4" fill="currentColor" opacity=".85"/>
+          <path d="M12.4 12.8 20 9.6M11.8 13.7l3.6 6.2M20.8 11.2l-2.5 7.8" stroke="currentColor" stroke-width="1.4" opacity=".5"/>
+        </svg>
+      </span>
+      <span class="brand-text"><b>簇点 Cluster Lab</b><small>K-means · 无监督学习实验</small></span>
+    </a>
+    <nav class="mainnav" aria-label="主导航">
+      <button class="nav-btn active" data-view="workbench">聚类工作台</button>
+      <button class="nav-btn" data-view="diagnostics">模型诊断</button>
+      <button class="nav-btn" data-view="about">实验说明</button>
+    </nav>
+    <div class="top-actions">
+      <span class="live-pill"><i></i>本地计算 · 无依赖</span>
+      <a class="repo-link" id="repoLink" href="https://github.com/3497157995-ux/kmeans-cluster-lab" target="_blank" rel="noreferrer">GitHub 仓库 ↗</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================ 聚类工作台 ============================ -->
+    <section class="view active" id="view-workbench">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">UNSUPERVISED LEARNING · K-MEANS · CAMPUS PLANNING</p>
+          <h1>把散落的需求点，<br><em>分成可执行的片区。</em></h1>
+          <p class="lede">
+            给定校园里 182 个共享单车需求点，K-means 只根据坐标反复执行
+            “分配给最近中心 → 用簇内均值更新中心”，最终得到 K 个投放片区。
+            本页把每一次分配、中心位移和 K 值选择都摊开给你看。
+          </p>
+          <div class="hero-tags">
+            <span>k-means++ 初始化</span>
+            <span>肘部法则</span>
+            <span>轮廓系数</span>
+            <span>ARI 外部评估</span>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div><b>182</b><span>校园需求点</span></div>
+          <div><b>5</b><span>真实功能区</span></div>
+          <div><b>3</b><span>对照数据场景</span></div>
+          <div><b>0</b><span>第三方依赖</span></div>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <!-- 左：数据与参数 -->
+        <aside class="card controls-card" aria-labelledby="controlsTitle">
+          <div class="card-head">
+            <div class="head-title"><span class="step">01</span><h2 id="controlsTitle">数据与参数</h2></div>
+            <button id="resetBtn" class="mini-btn" type="button">重置</button>
+          </div>
+
+          <div class="field-label">数据场景</div>
+          <div class="scenario-tabs" id="scenarioTabs" role="group" aria-label="数据场景">
+            <button type="button" data-scenario="campus" class="active">
+              <b>校园需求点</b><small>182 · 5 区 + 噪声</small>
+            </button>
+            <button type="button" data-scenario="stores">
+              <b>课程门店</b><small>40 · 配送分区</small>
+            </button>
+            <button type="button" data-scenario="rings">
+              <b>同心环</b><small>40 · 反例</small>
+            </button>
+          </div>
+          <p class="tiny scenario-note" id="scenarioNote"></p>
+
+          <div class="control">
+            <label for="kRange">簇数 K <output id="kOut">5</output></label>
+            <input id="kRange" type="range" min="2" max="8" step="1" value="5">
+            <div class="range-marks"><span>2</span><span>5</span><span>8</span></div>
+          </div>
+
+          <div class="field-label">初始化方式</div>
+          <div class="seg init-seg" id="initSeg" role="group" aria-label="初始化方式">
+            <button type="button" data-init="kmeans++" class="active">k-means++</button>
+            <button type="button" data-init="random">随机</button>
+          </div>
+
+          <div class="seed-row">
+            <span>随机种子 <b id="seedOut">8</b></span>
+            <button id="nextSeed" class="link-btn" type="button">换一组初始中心 →</button>
+          </div>
+
+          <div class="actions">
+            <button id="prevStep" class="secondary-btn" type="button">上一步</button>
+            <button id="nextStep" class="secondary-btn" type="button">下一步</button>
+            <button id="playBtn" class="primary-btn wide" type="button">播放轨迹</button>
+          </div>
+
+          <div class="toggle-list">
+            <label><input type="checkbox" id="truthToggle"> 显示真实分区（仅评估）</label>
+            <label><input type="checkbox" id="linesToggle" checked> 显示选中点的归属连线</label>
+          </div>
+
+          <div class="step-track" id="stepTrack" aria-label="迭代步骤"></div>
+          <p class="tiny">K-means 只看坐标，不使用真实分区；真实标签只用于计算 ARI。</p>
+        </aside>
+
+        <!-- 中：地图与图表 -->
+        <div class="main-col">
+          <section class="card map-card">
+            <div class="card-head map-head">
+              <div class="head-title"><span class="step">02</span><h2 id="mapTitle">校园需求点与投放中心</h2></div>
+              <div class="legend" aria-label="图例">
+                <span><i class="legend-dot centroid"></i>簇中心</span>
+                <span><i class="legend-dot prev"></i>上轮中心</span>
+                <span><i class="legend-dot noise"></i>噪声 / 无标签</span>
+              </div>
+            </div>
+            <p class="card-sub" id="mapSub"></p>
+            <div class="map-wrap">
+              <canvas id="mapCanvas" aria-label="二维需求点与 K-means 聚类结果"></canvas>
+              <div class="map-badge" id="mapBadge">K = 5</div>
+              <div class="truth-legend" id="truthLegend" hidden></div>
+            </div>
+            <div class="metric-strip" id="metricStrip"></div>
+            <div class="step-caption" id="stepCaption"></div>
+          </section>
+
+          <div class="chart-grid">
+            <section class="card chart-card">
+              <div class="card-head">
+                <div class="head-title"><span class="step">03</span><h2>肘部法则</h2></div>
+                <span class="tag" id="elbowHint">—</span>
+              </div>
+              <p class="card-sub">簇内平方和（惯性）随 K 增大而下降；寻找下降明显变缓的拐点。</p>
+              <div class="chart" id="elbowChart"></div>
+            </section>
+            <section class="card chart-card">
+              <div class="card-head">
+                <div class="head-title"><span class="step">04</span><h2>轮廓系数</h2></div>
+                <span class="tag" id="silHint">—</span>
+              </div>
+              <p class="card-sub">越接近 1 说明簇内紧、簇间远。单点簇记 0。</p>
+              <div class="chart" id="silChart"></div>
+            </section>
+          </div>
+
+          <section class="card trace-card">
+            <div class="card-head">
+              <div class="head-title"><span class="step">05</span><h2>迭代轨迹</h2></div>
+              <span class="tag" id="traceHint">—</span>
+            </div>
+            <div class="table-wrap" id="traceTable"></div>
+          </section>
+        </div>
+
+        <!-- 右：摘要 -->
+        <aside class="side-col">
+          <section class="card cluster-card">
+            <div class="card-head">
+              <div class="head-title"><h2>簇摘要</h2></div>
+              <span class="tag" id="clusterCount">—</span>
+            </div>
+            <div id="clusterTable"></div>
+            <p class="tiny">点击一行高亮该簇；中心坐标为模型坐标，不是地理坐标。</p>
+          </section>
+
+          <section class="card point-card">
+            <div class="card-head">
+              <div class="head-title"><h2>选中的需求点</h2></div>
+              <button id="clearSelection" class="link-btn" type="button" hidden>清除</button>
+            </div>
+            <div class="point-info" id="pointInfo">点击地图上的点，查看它属于哪个簇、离中心多远。</div>
+          </section>
+
+          <section class="card coverage-card" id="coverageCard">
+            <div class="card-head">
+              <div class="head-title"><h2>服务覆盖</h2></div>
+              <span class="tag" id="coverageValue">—</span>
+            </div>
+            <label class="control-label" for="radiusRange">覆盖半径（对角线比例）<output id="radiusOut">0.16</output></label>
+            <input id="radiusRange" type="range" min="0.04" max="0.24" step="0.01" value="0.16">
+            <p class="tiny" id="coverageText"></p>
+            <button id="exportBtn" class="secondary-btn wide" type="button">导出本次聚类 JSON</button>
+          </section>
+
+          <section class="card note-card">
+            <div class="card-head"><div class="head-title"><h2>业务解读</h2></div></div>
+            <p class="tiny" id="businessNote"></p>
+          </section>
+        </aside>
+      </div>
+
+      <footer class="site-foot">
+        <p>数据：课程第 5 章 K-means 门店坐标与同心环 + 固定种子生成的校园需求点。仅用于课程教学，不代表真实校园地理数据。</p>
+        <p class="foot-links">
+          <a href="https://relumeow.top/AIIntroduceCourse/ch5-ml/index.html" target="_blank" rel="noreferrer">课程机器学习实验室 ↗</a>
+          <a href="https://github.com/3497157995-ux/kmeans-cluster-lab" target="_blank" rel="noreferrer">GitHub 仓库 ↗</a>
+        </p>
+      </footer>
+    </section>
+
+    <!-- ============================ 模型诊断 ============================ -->
+    <section class="view" id="view-diagnostics">
+      <div class="page-head">
+        <p class="eyebrow">MODEL DIAGNOSTICS</p>
+        <h1>K 应该取几？初始化会不会掉进局部最优？</h1>
+        <p class="lede">
+          聚类没有标签，不能只看“分出来了几堆”。这里用惯性、轮廓系数和 ARI
+          三个角度检查 K 值，并比较随机初始化与 k-means++ 的稳定性。
+        </p>
+      </div>
+
+      <div class="metric-grid" id="diagMetrics"></div>
+
+      <div class="diag-grid">
+        <section class="card diag-card">
+          <div class="card-head">
+            <div class="head-title"><h2>K 值扫描</h2></div>
+            <span class="tag">校园需求点 · k-means++ · 12 次重启</span>
+          </div>
+          <div class="chart" id="fullScanChart"></div>
+          <div class="table-wrap" id="scanTable"></div>
+        </section>
+
+        <section class="card diag-card">
+          <div class="card-head">
+            <div class="head-title"><h2>初始化对照</h2></div>
+            <span class="tag" id="initTag">50 个种子</span>
+          </div>
+          <div class="chart" id="initChart"></div>
+          <div class="table-wrap" id="initTable"></div>
+        </section>
+      </div>
+
+      <section class="card diag-card">
+        <div class="card-head">
+          <div class="head-title"><h2>三个场景的对照</h2></div>
+          <span class="tag">同一种算法，不同的数据结构</span>
+        </div>
+        <div class="table-wrap" id="scenarioTable"></div>
+        <p class="tiny" id="scenarioConclusion"></p>
+      </section>
+
+      <section class="card insight-card">
+        <div class="card-head"><div class="head-title"><h2>怎么读这些结果？</h2></div></div>
+        <ul class="insight-list">
+          <li><b>惯性只适合比较同一个数据集。</b>它不是“准确率”，数值会随坐标尺度和样本数变化。</li>
+          <li><b>肘部法则看“收益递减”。</b>K 从 4 到 5 惯性大幅下降，从 5 到 6 只下降一点，说明 5 是一个合理拐点。</li>
+          <li><b>轮廓系数偏好紧凑、分离的簇。</b>校园数据在 K=5 达到峰值；门店数据可能因为两个离群点而偏好 K=4，但业务上 K=3 更易执行。</li>
+          <li><b>ARI 需要真实标签。</b>它衡量聚类与真实功能区的吻合度，不参与训练；K=5 时 ARI 接近 1，说明簇和功能区几乎重合。</li>
+          <li><b>k-means++ 降低坏初始化的概率，但不保证每次最优。</b>多次重启仍是最简单有效的保险。</li>
+          <li><b>同心环是反例。</b>K-means 用直线边界划分空间，无法把内外环分开，ARI 接近 0。</li>
+        </ul>
+      </section>
+    </section>
+
+    <!-- ============================ 实验说明 ============================ -->
+    <section class="view" id="view-about">
+      <div class="page-head">
+        <p class="eyebrow">ABOUT THIS LAB</p>
+        <h1>从“最近中心”开始，理解无监督学习</h1>
+        <p class="lede">
+          这个页面没有后端、没有 npm 依赖、没有机器学习库。打开 HTML 后，
+          浏览器读取课程数据与合成的校园需求点，从零执行 K-means，
+          并把每次分配、中心位移、K 值诊断和初始化对照画出来。
+        </p>
+      </div>
+
+      <div class="about-grid">
+        <section class="card about-card">
+          <h2>算法：K-means 在做什么</h2>
+          <ol class="steps-list">
+            <li><b>初始化：</b>选 K 个初始中心。随机初始化从样本中随机取点；k-means++ 让后续中心尽量远离已有中心。</li>
+            <li><b>分配：</b>把每个点分给欧氏距离最近的中心，得到 K 个簇。</li>
+            <li><b>更新：</b>把每个中心移动到本簇成员的均值；空簇保留上一轮中心。</li>
+            <li><b>重复：</b>分配与更新交替进行，直到分配不再变化或达到迭代上限。</li>
+          </ol>
+          <pre><code>目标：min Σ_i ||x_i − μ_{c(i)}||²
+分配：c(i) = argmin_j ||x_i − μ_j||²
+更新：μ_j = mean{x_i | c(i) = j}</code></pre>
+        </section>
+
+        <section class="card about-card">
+          <h2>如何选择 K</h2>
+          <ol class="steps-list">
+            <li><b>肘部法则：</b>画惯性随 K 的曲线，找下降明显变缓的拐点。</li>
+            <li><b>轮廓系数：</b>同时考虑簇内距离 a 和最近簇距离 b，s = (b−a)/max(a,b)。</li>
+            <li><b>业务约束：</b>投放点数量、预算、每区最少服务人数，往往比指标更重要。</li>
+            <li><b>ARI：</b>有真实分区时，用调整兰德指数检查聚类与真实分区的一致性。</li>
+          </ol>
+        </section>
+
+        <section class="card about-card">
+          <h2>数据来源</h2>
+          <p>
+            <b>校园需求点</b>：固定随机种子 20261208 生成的 182 个二维点，包含 5 个功能区
+            （宿舍、教学、生活、体育、地铁口）和 8 个散点，仅用于教学。
+          </p>
+          <p>
+            <b>课程门店 / 同心环</b>：来自课程第 5 章
+            <a href="https://relumeow.top/AIIntroduceCourse/ch5-ml/index.html" target="_blank" rel="noreferrer">机器学习实验室</a>
+            的 <code>data.json</code>，分别用于配送分区和 K-means 反例对照。
+          </p>
+          <p>所有坐标都是归一化的教学坐标，不代表真实地理坐标或真实需求。</p>
+        </section>
+
+        <section class="card about-card">
+          <h2>运行与复现</h2>
+          <p>纯静态页面，双击 <code>index.html</code> 即可运行；也可以启动本地服务器：</p>
+          <pre><code>python3 -m http.server 8000
+# 打开 http://localhost:8000/</code></pre>
+          <p>算法自检（Node 18+，无第三方依赖）：</p>
+          <pre><code>node tests/test.cjs
+python3 python-lab/run.py</code></pre>
+          <p class="tiny">GitHub：<a href="https://github.com/3497157995-ux/kmeans-cluster-lab" target="_blank" rel="noreferrer">3497157995-ux/kmeans-cluster-lab</a></p>
+        </section>
+      </div>
+
+      <section class="card limit-card">
+        <h2>局限与声明</h2>
+        <p>
+          K-means 假设簇是团状、尺度相近的，需要预先指定 K，对初始中心和离群点敏感。
+          本实验的校园数据是合成的，不能用于真实校园规划；课程门店与同心环数据也只用于算法教学。
+          页面中的“推荐投放点”是坐标聚类结果，不是经过实地调研的选址方案。
+        </p>
+      </section>
+
+      <footer class="site-foot">
+        <p>簇点 Cluster Lab · K-means 聚类实验 · 纯前端实现</p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="data/points.js"></script>
+  <script src="js/kmeans.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
