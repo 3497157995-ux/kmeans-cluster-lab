@@ -11,6 +11,7 @@
 
 **GitHub 仓库**：<https://github.com/3497157995-ux/kmeans-cluster-lab>
 **在线演示**：<https://3497157995-ux.github.io/kmeans-cluster-lab/>
+**实验报告 PDF**：[REPORT.pdf](REPORT.pdf)
 
 ![聚类工作台](docs/screenshots/01-workbench.png)
 
